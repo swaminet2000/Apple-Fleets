@@ -3,13 +3,14 @@
 import React, { useMemo, useState } from "react";
 import { formatINR, useAppStore } from "@/lib/store";
 import { PassengerBooking } from "@/lib/types";
-import { CommandSummaryStrip } from "./CommandSummaryStrip";
 import { SectionTopBar } from "./SectionTopBar";
 import {
   BusIcon,
   CheckCircleIcon,
+  CloseIcon,
   MapPinIcon,
   SearchIcon,
+  SleeperBerthIcon,
   TicketIcon,
   TrashIcon,
   UsersIcon,
@@ -17,6 +18,8 @@ import {
 } from "./Icons";
 
 type SeatCategory = "PNR Seats" | "Waiting Seats" | "Cancelled Seats" | "Empty Seats";
+
+type BerthColorStatus = "Booked" | "Empty" | "Waiting" | "PNR" | "Cancelled";
 
 interface FleetSeatItem {
   key: string;
@@ -31,6 +34,7 @@ interface FleetSeatItem {
   farePerSeat: number;
   fullFare: number;
   category: SeatCategory;
+  berthStatus: BerthColorStatus;
   booking?: PassengerBooking;
 }
 
@@ -88,9 +92,17 @@ function computeSegmentFare(
 }
 
 export default function BookingsSection({ onBack }: { onBack?: () => void }) {
-  const { bookings, passengerBookings, routes, deletePassengerBooking } = useAppStore();
+  const {
+    bookings,
+    buses,
+    liveTracking,
+    passengerBookings,
+    routes,
+    deletePassengerBooking,
+  } = useAppStore();
 
-  const [activeCategory, setActiveCategory] = useState<SeatCategory>("PNR Seats");
+  const [selectedBusTab, setSelectedBusTab] = useState<string>("All");
+  const [activeCategory] = useState<SeatCategory>("Empty Seats");
   const [selectedRoute, setSelectedRoute] = useState<string>("All Routes");
   const [fromCity, setFromCity] = useState<string>("All From");
   const [toCity, setToCity] = useState<string>("All To");
@@ -170,13 +182,33 @@ export default function BookingsSection({ onBack }: { onBack?: () => void }) {
       }
 
       const totalSeats = bus.totalSeats || 40;
+      // Count how many PNR seats exist on this bus so remaining up to bus.bookedSeats show as Booked (Green)
+      let pnrSeatCount = 0;
+      for (let i = 1; i <= totalSeats; i++) {
+        const b = seatMap.get(`S${i}`);
+        if (b?.status === "Confirmed") pnrSeatCount += 1;
+      }
+      let extraBookedNeeded = Math.max(0, bus.bookedSeats - pnrSeatCount);
+
       for (let i = 1; i <= totalSeats; i++) {
         const seatId = `S${i}`;
         const booking = seatMap.get(seatId);
         let category: SeatCategory = "Empty Seats";
-        if (booking?.status === "Confirmed") category = "PNR Seats";
-        else if (booking?.status === "Waiting") category = "Waiting Seats";
-        else if (booking?.status === "Cancelled") category = "Cancelled Seats";
+        let berthStatus: BerthColorStatus = "Empty";
+        if (booking?.status === "Confirmed") {
+          category = "PNR Seats";
+          berthStatus = "PNR";
+        } else if (booking?.status === "Waiting") {
+          category = "Waiting Seats";
+          berthStatus = "Waiting";
+        } else if (booking?.status === "Cancelled") {
+          category = "Cancelled Seats";
+          berthStatus = "Cancelled";
+        } else if (extraBookedNeeded > 0) {
+          category = "Empty Seats";
+          berthStatus = "Booked";
+          extraBookedNeeded -= 1;
+        }
 
         items.push({
           key: `${bus.busNumber}__${seatId}`,
@@ -191,6 +223,7 @@ export default function BookingsSection({ onBack }: { onBack?: () => void }) {
           farePerSeat: segmentFare,
           fullFare,
           category,
+          berthStatus,
           booking,
         });
       }
@@ -287,6 +320,7 @@ export default function BookingsSection({ onBack }: { onBack?: () => void }) {
         farePerSeat: number;
         fullFare: number;
         totalSeats: number;
+        allSeats: FleetSeatItem[];
         emptySeats: FleetSeatItem[];
       }
     >();
@@ -300,9 +334,11 @@ export default function BookingsSection({ onBack }: { onBack?: () => void }) {
         farePerSeat: item.farePerSeat,
         fullFare: item.fullFare,
         totalSeats: 0,
+        allSeats: [],
         emptySeats: [],
       };
       existing.totalSeats += 1;
+      existing.allSeats.push(item);
       if (item.category === "Empty Seats") {
         existing.emptySeats.push(item);
       }
@@ -398,22 +434,24 @@ export default function BookingsSection({ onBack }: { onBack?: () => void }) {
     "Empty Seats",
   ];
 
-  const getSeatBadgeStyle = (cat: SeatCategory, isSelected: boolean) => {
-    const ring = isSelected ? "ring-2 ring-[#FF5A26] ring-offset-1" : "";
-    switch (cat) {
-      case "PNR Seats":
-        return `bg-[#141514] text-[#FFFFFF] border border-[#141514] ${ring}`;
-      case "Waiting Seats":
-        return `bg-amber-50 text-amber-700 border border-amber-400 hover:bg-amber-100 ${ring}`;
-      case "Cancelled Seats":
-        return `bg-[#FF5A26]/15 text-[#FF5A26] border border-[#FF5A26] hover:bg-[#FF5A26]/25 ${ring}`;
-      case "Empty Seats":
-        return `bg-[#FFFFFF] text-[#141514] border border-[#D4D7D5] hover:border-[#141514] ${ring}`;
+  const getSeatIconColor = (status: BerthColorStatus, isSelected: boolean) => {
+    const ring = isSelected ? "drop-shadow-[0_0_0_2px_#141514]" : "";
+    switch (status) {
+      case "Booked":
+        return `text-emerald-600 hover:text-emerald-700 ${ring}`;
+      case "Empty":
+        return `text-[#8A8E8C] hover:text-[#141514] ${ring}`;
+      case "Waiting":
+        return `text-slate-500 hover:text-slate-700 ${ring}`;
+      case "PNR":
+        return `text-amber-500 hover:text-amber-600 ${ring}`;
+      case "Cancelled":
+        return `text-rose-500 hover:text-rose-600 ${ring}`;
     }
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <SectionTopBar
         sectionName="Bookings & Seats"
         onBack={onBack}
@@ -432,258 +470,403 @@ export default function BookingsSection({ onBack }: { onBack?: () => void }) {
         }
       />
 
-      {/* Live Amount Command Summary Strip */}
-      <CommandSummaryStrip
-        hideTimeline
-        cards={[
-          {
-            title: "Confirmed collection",
-            subtitle: "LIVE BOOKED AMOUNT",
-            value: formatINR(confirmedAmount),
-            badge: `${confirmedCount} Confirmed`,
-            accent: "emerald",
-            showTicks: true,
-            tickRatio: confirmedRatio,
-          },
-          {
-            title: "Cancelled amount",
-            subtitle: "CANCELLED & REVERSED",
-            value: formatINR(cancelledAmount),
-            badge: `${cancelledCount} Cancelled`,
-            accent: "orange",
-            showTicks: true,
-            tickRatio: cancelledRatio,
-          },
-          {
-            title: "Net live collection",
-            subtitle: "CONFIRMED MINUS CANCELLED",
-            value: formatINR(netLiveAmount),
-            variant: "wave",
-            unitLabel: "Live",
-            legendLabels: ["Gross", "Cancel", "Net"],
-          },
-        ]}
-      />
-
-      {/* Category Filter Bar (Only Empty Seats, Cancelled Seats, PNR Seats, Waiting Seats) */}
-      <div className="bg-[#FFFFFF] rounded-2xl border border-[#E6E8E7] p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {categories.map((cat) => {
-            const active = activeCategory === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => {
-                  setActiveCategory(cat);
-                  setSelectedSeatKey(null);
-                }}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition cursor-pointer ${
-                  active
-                    ? "bg-[#141514] text-[#FFFFFF]"
-                    : "bg-[#F4F5F4] text-[#6B706E] hover:text-[#141514] border border-[#E6E8E7]"
-                }`}
-              >
-                <span>{cat}</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
-                    active
-                      ? "bg-[#FFFFFF]/20 text-[#FFFFFF]"
-                      : "bg-[#FFFFFF] text-[#141514] border border-[#E6E8E7]"
-                  }`}
-                >
-                  {categoryCounts[cat]}
-                </span>
-              </button>
-            );
-          })}
+      {/* Compact Numbers-Only Live Collection Strip (No Graphs) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="bg-[#FFFFFF] rounded-2xl border border-[#E6E8E7] px-4 py-3 shadow-xs flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-[#141514]">Confirmed collection</p>
+            <p className="text-[10px] uppercase tracking-wider text-[#8A8E8C]">
+              Live booked amount
+            </p>
+            <p className="text-2xl font-light text-[#141514] tabular-nums mt-1">
+              {formatINR(confirmedAmount)}
+            </p>
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-[#10B981] text-[11px] font-semibold tabular-nums shrink-0">
+            {confirmedCount} Confirmed
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 flex-1 justify-end">
-          {/* Route Selector Filter */}
-          <select
-            value={selectedRoute}
-            onChange={(e) => {
-              setSelectedRoute(e.target.value);
-              setSelectedSeatKey(null);
-            }}
-            aria-label="Filter by route"
-            className="px-3.5 py-2 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-xs font-semibold text-[#141514] focus:outline-none focus:border-[#141514] cursor-pointer"
-          >
-            {routeOptions.map((rt) => (
-              <option key={rt} value={rt}>
-                {rt === "All Routes" ? "Route: All" : rt}
-              </option>
-            ))}
-          </select>
-
-          {/* From Location Filter */}
-          <div className="relative flex items-center">
-            <MapPinIcon className="w-3.5 h-3.5 text-[#10B981] absolute left-3 pointer-events-none" />
-            <select
-              value={fromCity}
-              onChange={(e) => {
-                setFromCity(e.target.value);
-                setSelectedSeatKey(null);
-              }}
-              aria-label="Filter by From location"
-              className="pl-8 pr-6 py-2 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-xs font-semibold text-[#141514] focus:outline-none focus:border-[#141514] cursor-pointer"
-            >
-              {fromOptions.map((city) => (
-                <option key={city} value={city}>
-                  {city === "All From" ? "From: All" : `From: ${city}`}
-                </option>
-              ))}
-            </select>
+        <div className="bg-[#FFFFFF] rounded-2xl border border-[#E6E8E7] px-4 py-3 shadow-xs flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-[#141514]">Cancelled amount</p>
+            <p className="text-[10px] uppercase tracking-wider text-[#8A8E8C]">
+              Cancelled &amp; reversed
+            </p>
+            <p className="text-2xl font-light text-[#FF5A26] tabular-nums mt-1">
+              {formatINR(cancelledAmount)}
+            </p>
           </div>
+          <span className="px-2.5 py-1 rounded-full bg-orange-50 text-[#FF5A26] text-[11px] font-semibold tabular-nums shrink-0">
+            {cancelledCount} Cancelled
+          </span>
+        </div>
 
-          {/* To Location Filter */}
-          <div className="relative flex items-center">
-            <MapPinIcon className="w-3.5 h-3.5 text-[#FF5A26] absolute left-3 pointer-events-none" />
-            <select
-              value={toCity}
-              onChange={(e) => {
-                setToCity(e.target.value);
-                setSelectedSeatKey(null);
-              }}
-              aria-label="Filter by To location"
-              className="pl-8 pr-6 py-2 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-xs font-semibold text-[#141514] focus:outline-none focus:border-[#141514] cursor-pointer"
-            >
-              {toOptions.map((city) => (
-                <option key={city} value={city}>
-                  {city === "All To" ? "To: All" : `To: ${city}`}
-                </option>
-              ))}
-            </select>
+        <div className="bg-[#FFFFFF] rounded-2xl border border-[#E6E8E7] px-4 py-3 shadow-xs flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-[#141514]">Net live collection</p>
+            <p className="text-[10px] uppercase tracking-wider text-[#8A8E8C]">
+              Confirmed minus cancelled
+            </p>
+            <p className="text-2xl font-semibold text-[#10B981] tabular-nums mt-1">
+              {formatINR(netLiveAmount)}
+            </p>
           </div>
-
-          {/* Via Location Filter */}
-          <div className="relative flex items-center">
-            <MapPinIcon className="w-3.5 h-3.5 text-[#6B706E] absolute left-3 pointer-events-none" />
-            <select
-              value={viaCity}
-              onChange={(e) => {
-                setViaCity(e.target.value);
-                setSelectedSeatKey(null);
-              }}
-              aria-label="Filter by Via location"
-              className="pl-8 pr-6 py-2 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-xs font-semibold text-[#141514] focus:outline-none focus:border-[#141514] cursor-pointer"
-            >
-              {viaOptions.map((city) => (
-                <option key={city} value={city}>
-                  {city === "All Via" ? "Via: All" : `Via: ${city}`}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="relative min-w-[200px] flex-1 max-w-xs">
-            <SearchIcon className="w-4 h-4 text-[#8A8E8C] absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search seat, PNR, passenger..."
-              className="w-full pl-9 pr-4 py-2 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-xs text-[#141514] placeholder:text-[#8A8E8C] focus:outline-none focus:border-[#141514]"
-            />
-          </div>
-
-          {(selectedRoute !== "All Routes" ||
-            fromCity !== "All From" ||
-            toCity !== "All To" ||
-            viaCity !== "All Via" ||
-            searchQuery.trim() !== "") && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedRoute("All Routes");
-                setFromCity("All From");
-                setToCity("All To");
-                setViaCity("All Via");
-                setSearchQuery("");
-                setSelectedSeatKey(null);
-              }}
-              className="px-3 py-2 rounded-full bg-[#F4F5F4] hover:bg-[#141514] hover:text-[#FFFFFF] border border-[#E6E8E7] text-xs font-semibold text-[#6B706E] transition cursor-pointer"
-            >
-              Reset
-            </button>
-          )}
+          <span className="px-2.5 py-1 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-[#141514] text-[11px] font-semibold shrink-0">
+            Live Net
+          </span>
         </div>
       </div>
 
-      {/* Main 2-Column Workspace: Category Seat Grid + Clicked Seat Bus Details / Ledger */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* LEFT 5 COLS: Seats by Category (No bus number tabs) */}
-        <div className="xl:col-span-5 bg-[#FFFFFF] rounded-2xl border border-[#E6E8E7] p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-semibold text-[#141514]">
-                {activeCategory} ({visibleSeats.length})
-              </h3>
-              <p className="text-xs text-[#6B706E]">
-                Click any seat below to view its bus number &amp; full details.
-              </p>
+      {/* Main 2-Column Workspace: Vertical Bus Tabs (Left 3 cols) + Filter Bar & Seats/Ledger (Right 9 cols) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-start">
+        {/* LEFT 3 COLS: Vertical Scrollable Bus Title Tabs (Scalable for 20+ Buses) */}
+        <div className="xl:col-span-3 xl:h-[500px] flex flex-col bg-[#FFFFFF] rounded-2xl border border-[#E6E8E7] p-3 shadow-xs space-y-2">
+          <div className="flex items-center justify-between px-1 shrink-0">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#141514]">
+              Buses ({bookings.length})
+            </h3>
+            <span className="text-[10px] text-[#8A8E8C]">Scroll</span>
+          </div>
+          <div className="flex-1 min-h-0 max-h-[440px] xl:max-h-none overflow-y-auto pr-1 space-y-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedBusTab("All");
+                setSelectedRoute("All Routes");
+                setSelectedSeatKey(null);
+              }}
+              className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center justify-between gap-2 ${
+                selectedBusTab === "All"
+                  ? "bg-[#141514] text-[#FFFFFF] shadow-xs"
+                  : "bg-[#F4F5F4] text-[#141514] hover:bg-[#E6E8E7]/70"
+              }`}
+            >
+              <span>All Buses</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                  selectedBusTab === "All"
+                    ? "bg-[#FFFFFF]/20 text-[#FFFFFF]"
+                    : "bg-[#FFFFFF] text-[#141514]"
+                }`}
+              >
+                {bookings.length}
+              </span>
+            </button>
+
+            {bookings.map((b) => {
+              const active = selectedBusTab === b.busNumber;
+              const occPct = Math.round((b.bookedSeats / Math.max(1, b.totalSeats)) * 100);
+              const busSeats = allFleetSeats.filter((s) => s.busNumber === b.busNumber);
+              const total = Math.max(1, busSeats.length);
+              const bookedCnt = busSeats.filter((s) => s.berthStatus === "Booked").length;
+              const pnrCnt = busSeats.filter((s) => s.berthStatus === "PNR").length;
+              const waitCnt = busSeats.filter((s) => s.berthStatus === "Waiting").length;
+              const cancelCnt = busSeats.filter((s) => s.berthStatus === "Cancelled").length;
+              const emptyCnt = busSeats.filter((s) => s.berthStatus === "Empty").length;
+
+              const totalTicks = 24;
+              const bookedTicks = Math.round((bookedCnt / total) * totalTicks);
+              const pnrTicks = pnrCnt > 0 ? Math.max(1, Math.round((pnrCnt / total) * totalTicks)) : 0;
+              const waitTicks = waitCnt > 0 ? Math.max(1, Math.round((waitCnt / total) * totalTicks)) : 0;
+              const cancelTicks = cancelCnt > 0 ? Math.max(1, Math.round((cancelCnt / total) * totalTicks)) : 0;
+
+              return (
+                <button
+                  key={b.busNumber}
+                  type="button"
+                  onClick={() => {
+                    setSelectedBusTab(b.busNumber);
+                    setSelectedRoute(b.route);
+                    setSelectedSeatKey(null);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-xl transition cursor-pointer space-y-1.5 ${
+                    active
+                      ? "bg-[#141514] text-[#FFFFFF] shadow-xs"
+                      : "bg-[#F4F5F4]/80 text-[#141514] hover:bg-[#E6E8E7]/70"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-mono font-bold truncate">
+                        {b.busNumber}
+                      </p>
+                      <p
+                        className={`text-[10px] truncate ${
+                          active ? "text-white/75" : "text-[#6B706E]"
+                        }`}
+                      >
+                        {b.route}
+                      </p>
+                    </div>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums shrink-0 ${
+                        active
+                          ? "bg-[#FF5A26] text-[#FFFFFF]"
+                          : "bg-[#FFFFFF] text-[#10B981]"
+                      }`}
+                    >
+                      {occPct}%
+                    </span>
+                  </div>
+
+                  {/* Vertical Colored Status Lines + Compact Counts */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-[2px] h-2.5 flex-1">
+                      {Array.from({ length: totalTicks }).map((_, i) => {
+                        let barColor = active ? "#475569" : "#CBD5E1"; // Empty
+                        if (i < bookedTicks) barColor = "#10B981"; // Booked (Green)
+                        else if (i < bookedTicks + pnrTicks) barColor = "#FBBF24"; // PNR (Yellow)
+                        else if (i < bookedTicks + pnrTicks + waitTicks) barColor = "#94A3B8"; // Waiting (Grey)
+                        else if (i < bookedTicks + pnrTicks + waitTicks + cancelTicks) barColor = "#F43F5E"; // Cancelled (Red)
+                        return (
+                          <span
+                            key={i}
+                            className="w-[2px] h-full rounded-full"
+                            style={{ backgroundColor: barColor }}
+                          />
+                        );
+                      })}
+                    </div>
+                    <span
+                      className={`text-[9px] font-semibold tabular-nums shrink-0 ${
+                        active ? "text-white/75" : "text-[#6B706E]"
+                      }`}
+                    >
+                      B:{bookedCnt} P:{pnrCnt} W:{waitCnt} C:{cancelCnt} E:{emptyCnt}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* RIGHT 9 COLS (Second Column): Merged Filter Bar + Live Status + Sleeper Berths Card */}
+        <div className="xl:col-span-9 flex flex-col bg-[#FFFFFF] rounded-2xl border border-[#E6E8E7] p-3.5 shadow-xs space-y-2.5">
+          {/* Route & Location Filter Bar */}
+          <div className="pb-2.5 border-b border-[#E6E8E7] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 flex-1">
+              <select
+                value={selectedRoute}
+                onChange={(e) => {
+                  setSelectedRoute(e.target.value);
+                  setSelectedSeatKey(null);
+                }}
+                aria-label="Filter by route"
+                className="px-3 py-1.5 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-xs font-semibold text-[#141514] focus:outline-none focus:border-[#141514] cursor-pointer"
+              >
+                {routeOptions.map((rt) => (
+                  <option key={rt} value={rt}>
+                    {rt === "All Routes" ? "Route: All" : rt}
+                  </option>
+                ))}
+              </select>
+
+              <div className="relative flex items-center">
+                <MapPinIcon className="w-3.5 h-3.5 text-[#10B981] absolute left-2.5 pointer-events-none" />
+                <select
+                  value={fromCity}
+                  onChange={(e) => {
+                    setFromCity(e.target.value);
+                    setSelectedSeatKey(null);
+                  }}
+                  aria-label="Filter by From location"
+                  className="pl-7 pr-5 py-1.5 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-xs font-semibold text-[#141514] focus:outline-none focus:border-[#141514] cursor-pointer"
+                >
+                  {fromOptions.map((city) => (
+                    <option key={city} value={city}>
+                      {city === "All From" ? "From: All" : `From: ${city}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="relative flex items-center">
+                <MapPinIcon className="w-3.5 h-3.5 text-[#FF5A26] absolute left-2.5 pointer-events-none" />
+                <select
+                  value={toCity}
+                  onChange={(e) => {
+                    setToCity(e.target.value);
+                    setSelectedSeatKey(null);
+                  }}
+                  aria-label="Filter by To location"
+                  className="pl-7 pr-5 py-1.5 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-xs font-semibold text-[#141514] focus:outline-none focus:border-[#141514] cursor-pointer"
+                >
+                  {toOptions.map((city) => (
+                    <option key={city} value={city}>
+                      {city === "All To" ? "To: All" : `To: ${city}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="relative flex items-center">
+                <MapPinIcon className="w-3.5 h-3.5 text-[#6B706E] absolute left-2.5 pointer-events-none" />
+                <select
+                  value={viaCity}
+                  onChange={(e) => {
+                    setViaCity(e.target.value);
+                    setSelectedSeatKey(null);
+                  }}
+                  aria-label="Filter by Via location"
+                  className="pl-7 pr-5 py-1.5 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-xs font-semibold text-[#141514] focus:outline-none focus:border-[#141514] cursor-pointer"
+                >
+                  {viaOptions.map((city) => (
+                    <option key={city} value={city}>
+                      {city === "All Via" ? "Via: All" : `Via: ${city}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="relative min-w-[160px] flex-1 max-w-[200px]">
+                <SearchIcon className="w-3.5 h-3.5 text-[#8A8E8C] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search seat, PNR..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-xs text-[#141514] placeholder:text-[#8A8E8C] focus:outline-none focus:border-[#141514]"
+                />
+              </div>
+
+              {(selectedRoute !== "All Routes" ||
+                fromCity !== "All From" ||
+                toCity !== "All To" ||
+                viaCity !== "All Via" ||
+                searchQuery.trim() !== "") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedBusTab("All");
+                    setSelectedRoute("All Routes");
+                    setFromCity("All From");
+                    setToCity("All To");
+                    setViaCity("All Via");
+                    setSearchQuery("");
+                    setSelectedSeatKey(null);
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-[#F4F5F4] hover:bg-[#141514] hover:text-[#FFFFFF] border border-[#E6E8E7] text-xs font-semibold text-[#6B706E] transition cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Unified Seat Grid */}
-          <div className="rounded-2xl bg-[#F4F5F4] border border-[#E6E8E7] p-4 max-h-[460px] overflow-y-auto">
-            {visibleSeats.length > 0 ? (
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                {visibleSeats.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setSelectedSeatKey(item.key)}
-                    title={
-                      item.booking
-                        ? `${item.seatId} · ${item.busNumber} · ${item.booking.passengerName}`
-                        : `${item.seatId} · ${item.busNumber} · Empty Seat`
-                    }
-                    className={`px-2 py-2 rounded-xl transition cursor-pointer flex flex-col items-center justify-center leading-tight ${getSeatBadgeStyle(
-                      item.category,
-                      selectedSeatKey === item.key
-                    )}`}
-                  >
-                    <span className="text-xs font-bold tabular-nums">{item.seatId}</span>
-                    <span className="text-[9px] font-mono opacity-80 truncate max-w-full mt-0.5">
-                      {item.busNumber}
+          {/* Selected Bus Live Status Bar */}
+          {selectedBusTab !== "All" &&
+            (() => {
+              const b = bookings.find((x) => x.busNumber === selectedBusTab);
+              if (!b) return null;
+              const matchedRoute = routes.find((r) => r.busNumber === b.busNumber);
+              const matchedTrack = liveTracking.find((t) => t.busNumber === b.busNumber);
+              const matchedBus = buses.find((v) => v.busNumber === b.busNumber);
+              const emptySeats = Math.max(0, b.totalSeats - b.bookedSeats);
+              const waitingSeats = passengerBookings
+                .filter((p) => p.busNumber === b.busNumber && p.status === "Waiting")
+                .reduce((s, p) => s + p.seatNumbers.length, 0);
+              const cancelledSeats = passengerBookings
+                .filter((p) => p.busNumber === b.busNumber && p.status === "Cancelled")
+                .reduce((s, p) => s + p.seatNumbers.length, 0);
+
+              return (
+                <div className="bg-[#F4F5F4]/80 rounded-xl border border-[#E6E8E7] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+                  <div className="flex flex-wrap items-center gap-3 text-[#6B706E]">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#141514] text-[#FFFFFF] text-[10px] font-mono font-bold">
+                      {b.busNumber}
                     </span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="py-10 text-center text-xs text-[#8A8E8C]">
-                No seats found in {activeCategory}.
-              </div>
-            )}
-          </div>
-
-          <p className="text-xs text-[#8A8E8C]">
-            Click any seat above to open a popup with its <strong className="text-[#141514]">Bus Number</strong>, route, and passenger details.
-          </p>
-        </div>
-
-        {/* RIGHT 7 COLS: Available Tickets by Route OR Matching Bookings Ledger */}
-        <div className="xl:col-span-7 bg-[#FFFFFF] rounded-2xl border border-[#E6E8E7] p-5 shadow-xs space-y-4">
-          {activeCategory === "Empty Seats" ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-base font-semibold text-[#141514]">
-                    Available Tickets by Selected Route ({availableTicketsByBus.reduce((s, r) => s + r.emptySeats.length, 0)} Available)
-                  </h3>
-                  <p className="text-xs text-[#6B706E]">
-                    Shows available seats, fare, and departure for the selected route or location. Click any seat to view full bus details.
-                  </p>
+                    <span>
+                      Coach: <strong className="text-[#141514]">{matchedBus?.model || "AC Coach"}</strong>
+                    </span>
+                    <span>
+                      Driver:{" "}
+                      <strong className="text-[#141514]">
+                        {matchedRoute?.driverName || matchedBus?.assignedDriver || "Assigned"}
+                      </strong>
+                    </span>
+                    <span>
+                      Loc:{" "}
+                      <strong className="text-[#FF5A26]">
+                        {matchedTrack?.currentCity || matchedBus?.depotCity || "Chalisgaon"}
+                      </strong>
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold tabular-nums">
+                    <span className="px-2 py-0.5 rounded-md bg-[#F4F5F4] text-[#141514]">
+                      Booked: {b.bookedSeats}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-[#10B981]">
+                      Empty: {emptySeats}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700">
+                      Wait: {waitingSeats}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-orange-50 text-[#FF5A26]">
+                      Cancel: {cancelledSeats}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#141514] text-[#FFFFFF]">
+                      {formatINR(b.revenue)}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              );
+            })()}
 
-              <div className="space-y-3">
-                {availableTicketsByBus.map((bus) => (
+          {/* Inner Seats & Ledger Area (Stretches to fill remaining height inside merged card) */}
+          <div className="flex-1 min-h-0 flex flex-col">
+        {activeCategory === "Empty Seats" ? (
+          /* MERGED: Sleeper Berth Map & Available Tickets by Selected Route */
+          <div className="flex-1 min-h-0 flex flex-col space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div>
+                <h3 className="text-sm font-semibold text-[#141514]">
+                  Sleeper Berths &amp; Live Ticket Status ({visibleSeats.length} Empty)
+                </h3>
+                <p className="text-[11px] text-[#6B706E]">
+                  Color-coded sleeper berths across PNR/Booked, Waiting, Cancelled &amp; Empty seats. Click any berth for details.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-[#6B706E]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded bg-emerald-50 border border-emerald-300" /> Booked
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded bg-[#FFFFFF] border border-[#D4D7D5]" /> Empty
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded bg-slate-100 border border-slate-300" /> Waiting
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded bg-amber-50 border border-amber-300" /> PNR
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded bg-rose-50 border border-rose-300" /> Cancelled
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              {availableTicketsByBus.map((bus) => {
+                const q = searchQuery.trim().toLowerCase();
+                const seatsToShow = q
+                  ? bus.allSeats.filter(
+                      (s) =>
+                        s.seatId.toLowerCase().includes(q) ||
+                        s.busNumber.toLowerCase().includes(q) ||
+                        s.route.toLowerCase().includes(q) ||
+                        (s.booking?.pnr.toLowerCase().includes(q) ?? false) ||
+                        (s.booking?.passengerName.toLowerCase().includes(q) ?? false)
+                    )
+                  : bus.allSeats;
+
+                if (seatsToShow.length === 0) return null;
+
+                return (
                   <div
                     key={bus.busNumber}
-                    className="rounded-2xl border border-[#E6E8E7] bg-[#FFFFFF] p-4 space-y-3"
+                    className="rounded-xl border border-[#E6E8E7] bg-[#F4F5F4]/40 p-3 space-y-2"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
@@ -704,11 +887,23 @@ export default function BookingsSection({ onBack }: { onBack?: () => void }) {
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-[#10B981] text-xs font-bold tabular-nums">
-                          {bus.emptySeats.length} / {bus.totalSeats} Available
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-700 text-[10px] font-bold tabular-nums">
+                          Booked: {bus.allSeats.filter((s) => s.berthStatus === "Booked").length}
                         </span>
-                        <span className="text-sm font-bold text-[#141514] tabular-nums">
+                        <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-800 text-[10px] font-bold tabular-nums">
+                          PNR: {bus.allSeats.filter((s) => s.berthStatus === "PNR").length}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold tabular-nums">
+                          Waiting: {bus.allSeats.filter((s) => s.berthStatus === "Waiting").length}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-rose-50 border border-rose-300 text-rose-700 text-[10px] font-bold tabular-nums">
+                          Cancelled: {bus.allSeats.filter((s) => s.berthStatus === "Cancelled").length}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E6E8E7] text-[#141514] text-[10px] font-bold tabular-nums">
+                          Empty: {bus.allSeats.filter((s) => s.berthStatus === "Empty").length}
+                        </span>
+                        <span className="text-sm font-bold text-[#141514] tabular-nums ml-1">
                           {formatINR(bus.farePerSeat)}/ticket
                         </span>
                         {bus.farePerSeat < bus.fullFare && (
@@ -719,54 +914,145 @@ export default function BookingsSection({ onBack }: { onBack?: () => void }) {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#E6E8E7]">
-                      {bus.emptySeats.slice(0, 18).map((s) => (
+                    {/* Wireframed Bus Outer Frame Filling Full Card Width */}
+                    {(() => {
+                      const colCount = Math.max(1, Math.ceil(seatsToShow.length / 3));
+                      const row1 = seatsToShow.filter((_, idx) => idx % 3 === 0);
+                      const row2 = seatsToShow.filter((_, idx) => idx % 3 === 1);
+                      const row3 = seatsToShow.filter((_, idx) => idx % 3 === 2);
+
+                      const renderBerth = (s: FleetSeatItem) => (
                         <button
                           key={s.key}
                           type="button"
                           onClick={() => setSelectedSeatKey(s.key)}
-                          className="px-2.5 py-1 rounded-lg bg-[#F4F5F4] border border-[#E6E8E7] hover:border-[#141514] text-[11px] font-bold text-[#141514] tabular-nums cursor-pointer"
+                          title={`${s.seatId} · ${s.berthStatus}${
+                            s.booking ? ` · ${s.booking.passengerName} (${s.booking.pnr})` : ""
+                          }`}
+                          className={`w-full p-0 bg-transparent border-0 cursor-pointer transition hover:scale-105 flex items-center justify-center ${getSeatIconColor(
+                            s.berthStatus,
+                            selectedSeatKey === s.key
+                          )}`}
                         >
-                          {s.seatId}
+                          <SleeperBerthIcon
+                            className="w-full h-6 max-w-[54px]"
+                            label={s.seatId}
+                            isEmpty={s.berthStatus === "Empty"}
+                            crossed={s.berthStatus === "Cancelled"}
+                          />
                         </button>
-                      ))}
-                      {bus.emptySeats.length > 18 && (
-                        <span className="px-2.5 py-1 text-[11px] font-semibold text-[#8A8E8C]">
-                          +{bus.emptySeats.length - 18} more seats
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                      );
 
-                {availableTicketsByBus.length === 0 && (
-                  <div className="py-10 text-center text-sm text-[#8A8E8C]">
-                    No routes match the selected route or location filter.
+                      return (
+                        <div className="pt-2 border-t border-[#E6E8E7] space-y-1.5">
+                          <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-[#8A8E8C] px-1">
+                            <span>Front · Driver Cabin</span>
+                            <span>Wireframed Coach · Single (L) / Aisle / Double (R)</span>
+                          </div>
+
+                          {/* Appealing Wireframed Bus Chassis with Wheel Placement & Side Mirrors */}
+                          <div className="relative py-2.5 px-2">
+                            {/* Front & Rear Wheel Placement (Outline-Only Light Wireframe) */}
+                            <div className="pointer-events-none absolute top-0.5 left-16 w-10 h-2 rounded-t-full bg-[#FFFFFF] border-2 border-b-0 border-[#94A3B8]" />
+                            <div className="pointer-events-none absolute top-0.5 right-12 w-10 h-2 rounded-t-full bg-[#FFFFFF] border-2 border-b-0 border-[#94A3B8]" />
+                            <div className="pointer-events-none absolute bottom-0.5 left-16 w-10 h-2 rounded-b-full bg-[#FFFFFF] border-2 border-t-0 border-[#94A3B8]" />
+                            <div className="pointer-events-none absolute bottom-0.5 right-12 w-10 h-2 rounded-b-full bg-[#FFFFFF] border-2 border-t-0 border-[#94A3B8]" />
+
+                            {/* Side-View Mirrors (Front Top & Bottom) */}
+                            <div className="pointer-events-none absolute top-1 left-2 w-3 h-1.5 rounded-full bg-[#94A3B8]" />
+                            <div className="pointer-events-none absolute bottom-1 left-2 w-3 h-1.5 rounded-full bg-[#94A3B8]" />
+
+                            <div className="w-full rounded-l-[34px] rounded-r-[18px] border-2 border-[#94A3B8] bg-[#FFFFFF] p-2 flex items-stretch gap-2 shadow-sm relative">
+                              {/* Aerodynamic Front Windshield & Driver Steering Wheel Cabin */}
+                              <div className="w-12 shrink-0 rounded-l-[24px] border-r-2 border-[#CBD5E1] bg-gradient-to-r from-[#EFF6FF] to-[#F8FAFC] flex flex-col items-center justify-between py-2 pr-1.5 relative">
+                                <span className="w-1.5 h-3.5 rounded-full bg-amber-300 border border-amber-400 shadow-2xs" />
+                                {/* Steering Wheel SVG */}
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  className="w-6 h-6 text-[#475569]"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.7"
+                                >
+                                  <circle cx="12" cy="12" r="9" />
+                                  <circle cx="12" cy="12" r="2.2" />
+                                  <line x1="12" y1="3" x2="12" y2="9.8" />
+                                  <line x1="4.5" y1="16" x2="10" y2="13" />
+                                  <line x1="19.5" y1="16" x2="14" y2="13" />
+                                </svg>
+                                <span className="w-1.5 h-3.5 rounded-full bg-amber-300 border border-amber-400 shadow-2xs" />
+                              </div>
+
+                              {/* Bus Cabin Berths Filling Full Width */}
+                              <div className="flex-1 min-w-0 flex flex-col justify-center gap-1.5 py-0.5">
+                                <div
+                                  className="grid gap-1"
+                                  style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}
+                                >
+                                  {row1.map(renderBerth)}
+                                </div>
+
+                                <div className="border-t border-dashed border-[#CBD5E1]" />
+
+                                <div
+                                  className="grid gap-1"
+                                  style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}
+                                >
+                                  {row2.map(renderBerth)}
+                                </div>
+
+                                <div
+                                  className="grid gap-1"
+                                  style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}
+                                >
+                                  {row3.map(renderBerth)}
+                                </div>
+                              </div>
+
+                              {/* Rear Bus Bumper & Tail Light Strip */}
+                              <div className="w-2.5 shrink-0 rounded-r-[11px] border-l border-[#CBD5E1] bg-[#F8FAFC] flex flex-col justify-between py-2 items-center">
+                                <span className="w-1.5 h-3.5 rounded-full bg-rose-400" />
+                                <span className="w-1 h-4 rounded-full bg-[#CBD5E1]" />
+                                <span className="w-1.5 h-3.5 rounded-full bg-rose-400" />
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-base font-semibold text-[#141514]">
-                    {`${activeCategory} Bookings (${filteredBookings.length})`}
-                  </h3>
-                  <p className="text-xs text-[#6B706E]">
-                    Click any seat badge to highlight its bus number &amp; details on the left.
-                  </p>
+                );
+              })}
+
+              {visibleSeats.length === 0 && (
+                <div className="py-10 text-center text-sm text-[#8A8E8C]">
+                  No empty seats match the selected route or location filter.
                 </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* SINGLE 9 COLS: Matching Bookings Ledger (with clickable seat badges) */
+          <div className="flex-1 min-h-0 flex flex-col space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div>
+                <h3 className="text-sm font-semibold text-[#141514]">
+                  {`${activeCategory} Bookings (${filteredBookings.length})`}
+                </h3>
+                <p className="text-[11px] text-[#6B706E]">
+                  Click any seat badge to open its bus number, route &amp; full passenger details popup.
+                </p>
               </div>
+            </div>
 
-          <div className="space-y-3">
+            <div className="flex-1 min-h-0 max-h-[360px] xl:max-h-none overflow-y-auto pr-1 space-y-2">
             {filteredBookings.map((b) => {
               const isConfirmed = b.status === "Confirmed";
               const isWaiting = b.status === "Waiting";
               return (
                 <div
                   key={b.pnr}
-                  className={`rounded-2xl border p-4 transition ${
+                  className={`rounded-xl border p-3 transition ${
                     isConfirmed
                       ? "bg-[#FFFFFF] border-[#E6E8E7] hover:border-[#141514]/30"
                       : isWaiting
@@ -849,13 +1135,6 @@ export default function BookingsSection({ onBack }: { onBack?: () => void }) {
                             key={s}
                             type="button"
                             onClick={() => {
-                              const cat: SeatCategory =
-                                b.status === "Confirmed"
-                                  ? "PNR Seats"
-                                  : b.status === "Waiting"
-                                  ? "Waiting Seats"
-                                  : "Cancelled Seats";
-                              setActiveCategory(cat);
                               setSelectedSeatKey(`${b.busNumber}__${s}`);
                             }}
                             className="px-2 py-0.5 rounded bg-[#F4F5F4] border border-[#E6E8E7] hover:border-[#141514] text-[11px] font-bold text-[#141514] cursor-pointer"
@@ -885,8 +1164,9 @@ export default function BookingsSection({ onBack }: { onBack?: () => void }) {
               </div>
             )}
           </div>
-            </>
-          )}
+        </div>
+        )}
+          </div>
         </div>
       </div>
 
@@ -919,9 +1199,9 @@ export default function BookingsSection({ onBack }: { onBack?: () => void }) {
                 type="button"
                 onClick={() => setSelectedSeatKey(null)}
                 aria-label="Close popup"
-                className="w-8 h-8 rounded-full bg-[#F4F5F4] hover:bg-[#141514] hover:text-[#FFFFFF] text-[#6B706E] flex items-center justify-center text-sm font-bold transition cursor-pointer"
+                className="w-8 h-8 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] hover:bg-[#141514] hover:text-[#FFFFFF] text-[#6B706E] flex items-center justify-center transition cursor-pointer"
               >
-                ✕
+                <CloseIcon className="w-4 h-4" />
               </button>
             </div>
 

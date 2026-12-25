@@ -198,3 +198,63 @@ export function TrashIcon({ className = "w-5 h-5" }: IconProps) {
     </svg>
   );
 }
+
+export function CloseIcon({ className = "w-4 h-4" }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </svg>
+  );
+}
+
+export function SleeperBerthIcon({
+  className = "w-12 h-7",
+  crossed = false,
+  isEmpty = false,
+  label,
+}: IconProps & { crossed?: boolean; isEmpty?: boolean; label?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 48 26" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect
+        x="1.5"
+        y="2"
+        width="45"
+        height="22"
+        rx="4.5"
+        fill={isEmpty ? "#FFFFFF" : "currentColor"}
+        fillOpacity={isEmpty ? 1 : 0.1}
+      />
+      <rect
+        x="38"
+        y="5.5"
+        width="4.5"
+        height="15"
+        rx="1.5"
+        fill="currentColor"
+        fillOpacity={isEmpty ? 0.12 : 0.24}
+        stroke="none"
+      />
+      {crossed && (
+        <>
+          <line x1="16" y1="8" x2="26" y2="18" strokeOpacity="0.65" />
+          <line x1="26" y1="8" x2="16" y2="18" strokeOpacity="0.65" />
+        </>
+      )}
+      {label && !crossed && (
+        <text
+          x="20"
+          y="16.5"
+          textAnchor="middle"
+          fill={isEmpty ? "#141514" : "currentColor"}
+          stroke="none"
+          fontSize="9"
+          fontWeight="700"
+          fontFamily="ui-monospace, monospace"
+        >
+          {label}
+        </text>
+      )}
+    </svg>
+  );
+}

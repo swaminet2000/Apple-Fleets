@@ -3,9 +3,11 @@
 import React, { useState } from "react";
 import { formatINR, useAppStore } from "@/lib/store";
 import { BusVehicle } from "@/lib/types";
+import BusDetailsModal, { getBusImage } from "./BusDetailsModal";
 import {
   AlertTriangleIcon,
   BusIcon,
+  CloseIcon,
   PlusIcon,
   SearchIcon,
   WrenchIcon,
@@ -38,6 +40,11 @@ export default function VehiclesSection({
     maintenance,
     repairs,
     accidents,
+    petrolLogs,
+    routes,
+    bookings,
+    liveTracking,
+    staff,
     addMaintenance,
     toggleMaintenanceStatus,
     addRepair,
@@ -87,20 +94,6 @@ export default function VehiclesSection({
       b.model.toLowerCase().includes(search.toLowerCase()) ||
       b.depotCity.toLowerCase().includes(search.toLowerCase())
   );
-
-  const getBusImage = (type: BusVehicle["type"]) => {
-    switch (type) {
-      case "Volvo Multi-Axle":
-        return "/vehicles/volvo-multi-axle.jpg";
-      case "AC Sleeper":
-        return "/vehicles/ac-sleeper.jpg";
-      case "AC Seater":
-        return "/vehicles/ac-seater.jpg";
-      case "Non-AC Sleeper":
-      default:
-        return "/vehicles/non-ac-sleeper.jpg";
-    }
-  };
 
   const tabs: { id: VehicleTab; label: string }[] = [
     { id: "fleet", label: `No. of Buses (${buses.length})` },
@@ -246,98 +239,18 @@ export default function VehiclesSection({
             ))}
           </div>
 
-          {selectedBus && (
-            <div
-              onClick={() => setSelectedBus(null)}
-              className="fixed inset-0 z-50 bg-[#141514]/35 backdrop-blur-xs flex items-center justify-center p-4"
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="bg-[#FFFFFF] rounded-3xl border border-[#FF5A26]/30 max-w-lg w-full overflow-hidden shadow-2xl"
-              >
-                <div className="relative h-52 bg-[#F4F5F4]">
-                  <img
-                    src={getBusImage(selectedBus.type)}
-                    alt={selectedBus.model}
-                    className="w-full h-full object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setSelectedBus(null)}
-                    className="absolute top-3 right-3 px-3 py-1 rounded-full bg-[#FFFFFF]/90 text-[#141514] text-xs font-bold shadow cursor-pointer"
-                  >
-                    ✕ Close
-                  </button>
-                </div>
-                <div className="p-6 space-y-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="text-xs font-bold text-[#FF5A26] uppercase">
-                        {selectedBus.type} · {selectedBus.capacity} Seats
-                      </span>
-                      <h3 className="text-2xl font-bold text-[#141514]">
-                        {selectedBus.busNumber}
-                      </h3>
-                      <p className="text-sm text-[#8A8E8C]">{selectedBus.model}</p>
-                    </div>
-                    <span className="px-3 py-1 rounded-full bg-[#F4F5F4] text-[#141514] text-xs font-bold">
-                      {selectedBus.status}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 text-xs pt-3 border-t border-[#E6E8E7]">
-                    <div>
-                      <span className="text-[#8A8E8C] block">Depot City</span>
-                      <strong className="text-[#141514]">{selectedBus.depotCity}</strong>
-                    </div>
-                    <div>
-                      <span className="text-[#8A8E8C] block">Assigned Driver</span>
-                      <strong className="text-[#141514]">{selectedBus.assignedDriver}</strong>
-                    </div>
-                    <div>
-                      <span className="text-[#8A8E8C] block">Odometer</span>
-                      <strong className="text-[#141514]">
-                        {selectedBus.odometerKm.toLocaleString("en-IN")} km
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[#8A8E8C] block">Purchase Date &amp; Value</span>
-                      <strong className="text-[#141514]">
-                        {selectedBus.purchaseDate} ({formatINR(selectedBus.purchasePrice)})
-                      </strong>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedBus(null);
-                        setTab("maintenance");
-                      }}
-                      className="py-2 rounded-xl bg-[#141514] text-[#FFFFFF] text-xs font-semibold cursor-pointer"
-                    >
-                      Maintenance
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedBus(null);
-                        if (onOpenFuel) {
-                          onOpenFuel();
-                        } else {
-                          setTab("repair");
-                        }
-                      }}
-                      className="py-2 rounded-xl bg-[#F4F5F4] text-[#141514] text-xs font-semibold cursor-pointer"
-                    >
-                      Petrolings
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+          <BusDetailsModal
+            busNumber={selectedBus?.busNumber ?? null}
+            onClose={() => setSelectedBus(null)}
+            onOpenMaintenance={() => setTab("maintenance")}
+            onOpenFuel={() => {
+              if (onOpenFuel) {
+                onOpenFuel();
+              } else {
+                setTab("repair");
+              }
+            }}
+          />
         </div>
       )}
 

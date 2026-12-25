@@ -116,7 +116,7 @@ interface AppContextValue extends AppState {
   resetDemoData: () => void;
 }
 
-const STORAGE_KEY = "apple_travellers_state_v5";
+const STORAGE_KEY = "apple_travellers_state_v6";
 
 const DEFAULT_STATE: AppState = {
   users: INITIAL_USERS,
@@ -508,7 +508,8 @@ export function AppleTravellersProvider({ children }: { children: React.ReactNod
     text: string,
     senderMode: "care" | "driver" = "care"
   ) => {
-    if (!text.trim()) return;
+    const cleanText = text.trim();
+    if (!cleanText) return;
     const now = new Date().toLocaleTimeString("en-IN", {
       hour: "2-digit",
       minute: "2-digit",
@@ -520,24 +521,88 @@ export function AppleTravellersProvider({ children }: { children: React.ReactNod
         senderMode === "care"
           ? `Chalisgaon Customer Care (${state.currentUser?.name || "Desk"})`
           : driverName,
-      text: text.trim(),
+      text: cleanText,
       time: now,
     };
-    const autoReply =
-      senderMode === "care"
-        ? [
-            {
-              id: `${Date.now()}-reply`,
-              from: "driver" as const,
-              senderName: driverName,
-              text: "Received at coach cabin, Chalisgaon Desk. Updating live status now.",
-              time: now,
-            },
-          ]
-        : [];
-    commitState(
-      (prev) => ({
+
+    const lower = cleanText.toLowerCase();
+    const speedMatch = lower.match(/(?:speed|set|at|to)\s*(\d{1,3})|(\d{1,3})\s*km/);
+    const explicitSpeed = speedMatch ? Number(speedMatch[1] || speedMatch[2]) : null;
+
+    commitState((prev) => {
+      let updatedTracking = prev.liveTracking;
+      let replyText = `Understood, Chalisgaon Desk. Following instruction: "${cleanText}" right away.`;
+
+      if (senderMode === "care") {
+        const currentTrack = prev.liveTracking.find((t) => t.busNumber === busNumber);
+        const currentSpeed = currentTrack?.speedKmh ?? 72;
+
+        if (explicitSpeed !== null && !Number.isNaN(explicitSpeed)) {
+          const clamped = Math.max(0, Math.min(110, explicitSpeed));
+          const nextStatus: "Moving" | "Halted" = clamped === 0 ? "Halted" : "Moving";
+          updatedTracking = prev.liveTracking.map((t) =>
+            t.busNumber === busNumber
+              ? { ...t, speedKmh: clamped, status: nextStatus, lastPing: "Just now" }
+              : t
+          );
+          replyText =
+            clamped === 0
+              ? "Copy Chalisgaon Desk! Halting coach now (Speed: 0 km/h, Status: Halted)."
+              : `Copy Chalisgaon Desk! Adjusting cruise speed to ${clamped} km/h (${nextStatus}).`;
+        } else if (/\b(halt|stop|pause|break|dinner|tea|park)\b/.test(lower)) {
+          updatedTracking = prev.liveTracking.map((t) =>
+            t.busNumber === busNumber
+              ? { ...t, speedKmh: 0, status: "Halted", lastPing: "Just now" }
+              : t
+          );
+          replyText =
+            "Copy Chalisgaon Desk! Halting coach safely now (Speed: 0 km/h, Status: Halted).";
+        } else if (/\b(start|move|resume|drive|go|depart)\b/.test(lower)) {
+          const resumeSpeed = currentSpeed > 0 ? currentSpeed : 72;
+          updatedTracking = prev.liveTracking.map((t) =>
+            t.busNumber === busNumber
+              ? { ...t, speedKmh: resumeSpeed, status: "Moving", lastPing: "Just now" }
+              : t
+          );
+          replyText = `Copy Chalisgaon Desk! Resuming journey now (Speed: ${resumeSpeed} km/h, Status: Moving).`;
+        } else if (/\b(slow|reduce|careful|caution)\b/.test(lower)) {
+          const slowerSpeed = Math.max(40, (currentSpeed || 72) - 18);
+          updatedTracking = prev.liveTracking.map((t) =>
+            t.busNumber === busNumber
+              ? { ...t, speedKmh: slowerSpeed, status: "Moving", lastPing: "Just now" }
+              : t
+          );
+          replyText = `Copy Chalisgaon Desk! Reducing speed to ${slowerSpeed} km/h for safety.`;
+        } else if (/\b(fast|hurry|accelerate|increase|boost)\b/.test(lower)) {
+          const fasterSpeed = Math.min(95, (currentSpeed || 72) + 15);
+          updatedTracking = prev.liveTracking.map((t) =>
+            t.busNumber === busNumber
+              ? { ...t, speedKmh: fasterSpeed, status: "Moving", lastPing: "Just now" }
+              : t
+          );
+          replyText = `Copy Chalisgaon Desk! Increasing highway pace to ${fasterSpeed} km/h.`;
+        } else if (/\b(fuel|diesel|petrol|refill)\b/.test(lower)) {
+          replyText =
+            "Copy Chalisgaon Desk! Stopping at the next highway fuel pump to refill diesel and log the receipt.";
+        }
+      }
+
+      const autoReply =
+        senderMode === "care"
+          ? [
+              {
+                id: `${Date.now()}-reply`,
+                from: "driver" as const,
+                senderName: driverName,
+                text: replyText,
+                time: now,
+              },
+            ]
+          : [];
+
+      return {
         ...prev,
+        liveTracking: updatedTracking,
         customerCareChats: {
           ...prev.customerCareChats,
           [busNumber]: [
@@ -546,9 +611,8 @@ export function AppleTravellersProvider({ children }: { children: React.ReactNod
             ...autoReply,
           ],
         },
-      }),
-      "Chat message sent & saved"
-    );
+      };
+    }, "Instruction sent & followed by driver");
   };
 
   const updateStaffProfile = (

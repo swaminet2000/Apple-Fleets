@@ -9,6 +9,7 @@ import TravelsSection from "./TravelsSection";
 import BookingsSection from "./BookingsSection";
 import FuelSection from "./FuelSection";
 import AnnouncementsSection from "./AnnouncementsSection";
+import ProfitExpensesSection from "./ProfitExpensesSection";
 import StaffSection from "./StaffSection";
 import CommandCenterHero from "./CommandCenterHero";
 import ChalisgaonChatSection from "./ChalisgaonChatSection";
@@ -27,6 +28,7 @@ import {
   NavigationIcon,
   TicketIcon,
   UsersIcon,
+  WalletIcon,
 } from "./Icons";
 
 type SectionKey =
@@ -36,6 +38,7 @@ type SectionKey =
   | "bookings"
   | "fuel"
   | "announcements"
+  | "profit"
   | "staff"
   | "chat";
 
@@ -50,6 +53,7 @@ export default function DashboardShell() {
     accidents,
     petrolLogs,
     bookings,
+    routes,
     passengerBookings,
     cancelledTickets,
     refundTickets,
@@ -157,6 +161,7 @@ export default function DashboardShell() {
     { id: "bookings", label: "Bookings & Seats", icon: <TicketIcon className="w-4 h-4" /> },
     { id: "fuel", label: "Fuel & Petrolings", icon: <FuelIcon className="w-4 h-4" /> },
     { id: "announcements", label: "Announcements", icon: <MegaphoneIcon className="w-4 h-4" /> },
+    { id: "profit", label: "Profit & Expenses", icon: <WalletIcon className="w-4 h-4" /> },
     {
       id: "chat",
       label: "Chalisgaon Customer Care Chat",
@@ -404,7 +409,7 @@ export default function DashboardShell() {
 
                 {/* Widget 2: Profit & Expense Summary (Staff, Petrol, Maint/Accidents, Insurance, Ticket Final) */}
                 <div
-                  onClick={() => setActiveSection("bookings")}
+                  onClick={() => setActiveSection("profit")}
                   className="xl:col-span-3 bg-[#FFFFFF] rounded-2xl border border-[#E6E8E7] hover:border-[#141514]/30 p-5 flex flex-col justify-between cursor-pointer transition shadow-xs"
                 >
                   <div>
@@ -482,7 +487,7 @@ export default function DashboardShell() {
 
                 {/* Widget 3: Live Ticket Booking Progress & Empty Seats */}
                 <div
-                  onClick={() => setActiveSection("bookings")}
+                  onClick={() => setActiveSection("profit")}
                   className="xl:col-span-3 bg-[#FFFFFF] rounded-2xl border border-[#E6E8E7] hover:border-[#141514]/30 p-5 flex flex-col justify-between cursor-pointer transition shadow-xs"
                 >
                   <div>
@@ -659,6 +664,12 @@ export default function DashboardShell() {
               )}
               {activeSection === "announcements" && (
                 <AnnouncementsSection onBack={() => setActiveSection("overview")} />
+              )}
+              {activeSection === "profit" && (
+                <ProfitExpensesSection
+                  onBack={() => setActiveSection("overview")}
+                  onNavigate={(section) => setActiveSection(section)}
+                />
               )}
               {activeSection === "staff" && (
                 <StaffSection onBack={() => setActiveSection("overview")} />

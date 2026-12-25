@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { formatINR, useAppStore } from "@/lib/store";
 import { CommandSummaryStrip } from "./CommandSummaryStrip";
 import { SectionTopBar } from "./SectionTopBar";
-import { FuelIcon, MapPinIcon, PlusIcon, SearchIcon, UsersIcon } from "./Icons";
+import { CloseIcon, FuelIcon, MapPinIcon, PlusIcon, SearchIcon, UsersIcon } from "./Icons";
 import {
   MaterialButton,
   MaterialSelect,
@@ -392,9 +392,9 @@ export default function FuelSection({ onBack }: { onBack?: () => void }) {
                 type="button"
                 onClick={() => setShowLogModal(false)}
                 aria-label="Close popup"
-                className="w-8 h-8 rounded-full bg-[#F4F5F4] hover:bg-[#141514] hover:text-[#FFFFFF] text-[#6B706E] flex items-center justify-center text-sm font-bold transition cursor-pointer"
+                className="w-8 h-8 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] hover:bg-[#141514] hover:text-[#FFFFFF] text-[#6B706E] flex items-center justify-center transition cursor-pointer"
               >
-                ✕
+                <CloseIcon className="w-4 h-4" />
               </button>
             </div>
 

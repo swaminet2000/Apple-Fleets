@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "@/lib/store";
-import { BusIcon, MessageCircleIcon, NavigationIcon } from "./Icons";
+import BusDetailsModal from "./BusDetailsModal";
+import { BusIcon, CloseIcon, MessageCircleIcon, NavigationIcon } from "./Icons";
 import { MaterialButton, MaterialTextField } from "./MaterialForm";
 
 interface CommandCenterHeroProps {
@@ -134,6 +135,7 @@ export default function CommandCenterHero({
   const [filter, setFilter] = useState<"all" | "moving" | "halted">("all");
   const [liveMotion, setLiveMotion] = useState(true);
   const [chatPopupBus, setChatPopupBus] = useState<string | null>(null);
+  const [busDetailsPopupBus, setBusDetailsPopupBus] = useState<string | null>(null);
   const [popupReply, setPopupReply] = useState("");
 
   // Live OSRM road polylines ([lat, lng][])
@@ -518,9 +520,9 @@ export default function CommandCenterHero({
                   type="button"
                   onClick={() => {
                     handleSelectBusAndFocus(bus.busNumber);
-                    setChatPopupBus(bus.busNumber);
+                    setBusDetailsPopupBus(bus.busNumber);
                   }}
-                  title={`Click to message ${bus.driverName} (${bus.busNumber})`}
+                  title={`Click to view ${bus.busNumber} history, route, seats & driver profile`}
                   className="cursor-pointer group"
                 >
                   <div
@@ -857,6 +859,12 @@ export default function CommandCenterHero({
         </span>
       </div>
 
+      {/* In-Map Bus Details & History Timeline Popup */}
+      <BusDetailsModal
+        busNumber={busDetailsPopupBus}
+        onClose={() => setBusDetailsPopupBus(null)}
+      />
+
       {/* In-Map Driver Chat Popup Modal */}
       {chatPopupBus && (() => {
         const chatBus = liveTracking.find((b) => b.busNumber === chatPopupBus);
@@ -888,9 +896,10 @@ export default function CommandCenterHero({
                 <button
                   type="button"
                   onClick={() => setChatPopupBus(null)}
-                  className="px-3 py-1 rounded-full bg-[#FFFFFF] border border-[#E6E8E7] text-xs font-bold text-[#141514] cursor-pointer"
+                  aria-label="Close popup"
+                  className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E6E8E7] hover:bg-[#141514] hover:text-[#FFFFFF] text-[#6B706E] flex items-center justify-center transition cursor-pointer"
                 >
-                  ✕ Close
+                  <CloseIcon className="w-4 h-4" />
                 </button>
               </div>
 
