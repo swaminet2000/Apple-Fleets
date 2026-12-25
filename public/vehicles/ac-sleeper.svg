@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" fill="none">
+  <rect width="640" height="300" rx="20" fill="#F0F0F0"/>
+  <ellipse cx="320" cy="252" rx="250" ry="18" fill="#1B3B3A" fill-opacity="0.12"/>
+  <!-- Coach Body -->
+  <rect x="70" y="76" width="500" height="158" rx="24" fill="#FFFFFF" stroke="#1B3B3A" stroke-width="4"/>
+  <!-- Cyan Roof & Accent -->
+  <path d="M70 182H570V204H70V182Z" fill="#43AEAA"/>
+  <path d="M70 204H570V212H70V204Z" fill="#1B3B3A"/>
+  <!-- Sleeper Double-Deck Windows -->
+  <rect x="96" y="92" width="76" height="30" rx="6" fill="#1B3B3A"/>
+  <rect x="184" y="92" width="76" height="30" rx="6" fill="#1B3B3A"/>
+  <rect x="272" y="92" width="76" height="30" rx="6" fill="#1B3B3A"/>
+  <rect x="360" y="92" width="76" height="30" rx="6" fill="#1B3B3A"/>
+  <rect x="96" y="132" width="76" height="34" rx="6" fill="#43AEAA" fill-opacity="0.3"/>
+  <rect x="184" y="132" width="76" height="34" rx="6" fill="#43AEAA" fill-opacity="0.3"/>
+  <rect x="272" y="132" width="76" height="34" rx="6" fill="#43AEAA" fill-opacity="0.3"/>
+  <rect x="360" y="132" width="76" height="34" rx="6" fill="#43AEAA" fill-opacity="0.3"/>
+  <path d="M454 92H548C556 92 562 98 562 108V166H454V92Z" fill="#89ECE8"/>
+  <text x="98" y="198" fill="#FFFFFF" font-family="sans-serif" font-size="14" font-weight="700" letter-spacing="2">APPLE TRAVELLERS · AC SLEEPER</text>
+  <!-- Wheels -->
+  <circle cx="165" cy="236" r="28" fill="#1B3B3A"/>
+  <circle cx="165" cy="236" r="14" fill="#89ECE8"/>
+  <circle cx="475" cy="236" r="28" fill="#1B3B3A"/>
+  <circle cx="475" cy="236" r="14" fill="#89ECE8"/>
+</svg>

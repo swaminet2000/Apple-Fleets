@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" fill="none">
+  <rect width="640" height="300" rx="20" fill="#E4EEEE"/>
+  <ellipse cx="320" cy="252" rx="255" ry="18" fill="#1B3B3A" fill-opacity="0.12"/>
+  <!-- Coach Body -->
+  <rect x="65" y="72" width="510" height="162" rx="26" fill="#1B3B3A"/>
+  <path d="M90 72H540C562 72 575 88 575 112V196H65V100C65 84 76 72 90 72Z" fill="#0F172A"/>
+  <!-- Brand Cyan Livery Stripe -->
+  <path d="M65 186H575V206H65V186Z" fill="#43AEAA"/>
+  <path d="M65 206H575V214H65V206Z" fill="#89ECE8"/>
+  <!-- Windshield & Windows -->
+  <path d="M510 88H552C561 88 567 96 567 108V162H510V88Z" fill="#89ECE8" fill-opacity="0.85"/>
+  <rect x="92" y="92" width="84" height="58" rx="8" fill="#89ECE8" fill-opacity="0.78"/>
+  <rect x="188" y="92" width="84" height="58" rx="8" fill="#89ECE8" fill-opacity="0.78"/>
+  <rect x="284" y="92" width="84" height="58" rx="8" fill="#89ECE8" fill-opacity="0.78"/>
+  <rect x="380" y="92" width="116" height="58" rx="8" fill="#89ECE8" fill-opacity="0.78"/>
+  <!-- Brand Text -->
+  <text x="100" y="176" fill="#FFFFFF" font-family="sans-serif" font-size="16" font-weight="700" letter-spacing="2">APPLE TRAVELLERS · VOLVO MULTI-AXLE</text>
+  <!-- Headlight -->
+  <rect x="558" y="196" width="14" height="14" rx="4" fill="#FFFFFF"/>
+  <!-- Multi-Axle Wheels -->
+  <circle cx="145" cy="236" r="28" fill="#1B3B3A"/>
+  <circle cx="145" cy="236" r="14" fill="#E4EEEE"/>
+  <circle cx="215" cy="236" r="28" fill="#1B3B3A"/>
+  <circle cx="215" cy="236" r="14" fill="#E4EEEE"/>
+  <circle cx="485" cy="236" r="28" fill="#1B3B3A"/>
+  <circle cx="485" cy="236" r="14" fill="#E4EEEE"/>
+</svg>
