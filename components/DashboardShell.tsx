@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatINR, useAppStore } from "@/lib/store";
 import AuthScreen from "./AuthScreen";
@@ -50,6 +50,7 @@ export default function DashboardShell() {
     accidents,
     petrolLogs,
     bookings,
+    passengerBookings,
     cancelledTickets,
     refundTickets,
     liveTracking,
@@ -63,7 +64,25 @@ export default function DashboardShell() {
     liveTracking[0]?.busNumber || "MH-01-AT-1024"
   );
   const [dashPeriod, setDashPeriod] = useState<TimelinePeriod>("Today");
+  const [liveDateTime, setLiveDateTime] = useState<string>("");
   const dashTimeline = TIMELINE_CONFIG[dashPeriod];
+
+  useEffect(() => {
+    const updateClock = () => {
+      setLiveDateTime(
+        new Date().toLocaleString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      );
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   if (!hydrated) {
     return (
@@ -91,6 +110,22 @@ export default function DashboardShell() {
   const avgOcc = Math.round((totalBookedSeats / Math.max(1, totalSeats)) * 100);
   const totalRevenue = bookings.reduce((sum, b) => sum + b.revenue, 0);
   const pendingRefunds = refundTickets.filter((r) => r.status === "Pending").length;
+  const openMaintCount = maintenance.filter((m) => m.status !== "Completed").length;
+  const openRepairsCount = repairs.filter((r) => r.status !== "Resolved").length;
+  const pendingSalaryCount = staff.filter((s) => s.paymentStatus === "Pending").length;
+  const missingDocsCount = staff.reduce(
+    (sum, s) => sum + s.documents.filter((d) => d.status !== "Verified").length,
+    0
+  );
+  const waitingBookingsCount = passengerBookings.filter(
+    (b) => b.status === "Waiting"
+  ).length;
+  const todaysActionCount =
+    pendingApprovals +
+    pendingRefunds +
+    openMaintCount +
+    openRepairsCount +
+    pendingSalaryCount;
   const totalPayroll = staff.reduce(
     (sum, s) => sum + (s.baseSalary + s.allowances - s.deductions),
     0
@@ -200,7 +235,7 @@ export default function DashboardShell() {
       {/* Main Full-Width Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Full-Width Header Bar */}
-        <header className="bg-[#FFFFFF] border-b border-[#E6E8E7] px-5 lg:px-8 py-3.5 sticky top-0 z-20">
+        <header className="bg-[#FFFFFF] border-b border-[#E6E8E7] px-5 lg:px-8 py-3.5 sticky top-0 z-40">
           <div className="flex flex-wrap items-center justify-between gap-4">
             {/* Title */}
             <div>
@@ -274,7 +309,7 @@ export default function DashboardShell() {
 
               {/* BOTTOM 4-COLUMN ANALYTICS & SECTION CARDS (MATCHING IMAGE 3) */}
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-5">
-                {/* Widget 1: Fuel & fleet spend (Exact Wave Card Design) */}
+                {/* Widget 1: Live Fuel & Fleet Spend Progress + Empty Seats Live */}
                 <div
                   onClick={() => setActiveSection("fuel")}
                   className="xl:col-span-3 bg-[#FFFFFF] text-[#141514] rounded-2xl border border-[#E6E8E7] hover:border-[#141514]/30 p-5 flex flex-col justify-between cursor-pointer transition shadow-xs"
@@ -288,77 +323,81 @@ export default function DashboardShell() {
                         <p className="text-[10px] uppercase tracking-wider text-[#8A8E8C]">
                           {dashPeriod} · {petrolLogs.length} Fuel Logs
                         </p>
+                        {liveDateTime && (
+                          <p className="text-[10px] text-[#8A8E8C] tabular-nums mt-0.5">
+                            {liveDateTime}
+                          </p>
+                        )}
                       </div>
-                      <span className="w-7 h-7 rounded-lg bg-[#F4F5F4] text-[#8A8E8C] flex items-center justify-center text-xs font-bold">
-                        ⤢
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#FF5A26] bg-orange-50 px-2 py-0.5 rounded-full tabular-nums">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#FF5A26] animate-pulse" />
+                        Live
                       </span>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-2xl font-light text-[#141514] tabular-nums">
-                          {formatINR(Math.round(totalFuelSpend * dashTimeline.multiplier))}
-                        </span>
-                        <span className="text-[11px] text-[#8A8E8C]">Fuel</span>
+                    <div className="mt-2.5 flex items-baseline justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-[#8A8E8C]">
+                          Fuel + Fleet Spend
+                        </p>
+                        <p className="text-2xl font-light text-[#141514] tabular-nums">
+                          {formatINR(scaledPetrolExpense + scaledMaintAccident)}
+                        </p>
                       </div>
-                      <div className="flex items-center gap-2.5 text-[10px] font-medium text-[#8A8E8C]">
-                        <span className="inline-flex items-center gap-1">
-                          <span className="w-2 h-[2px] bg-[#141514]" /> Diesel
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <span className="w-2 h-[2px] bg-[#FF5A26]" /> Maint
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <span className="w-2 h-[2px] bg-[#10B981]" /> Opt
-                        </span>
+                      <div className="text-right">
+                        <p className="text-[10px] uppercase tracking-wider text-[#8A8E8C]">
+                          Empty Seats Live
+                        </p>
+                        <p className="text-2xl font-semibold text-[#10B981] tabular-nums">
+                          {Math.max(0, totalSeats - totalBookedSeats)}
+                        </p>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Dense Multi-Color Thin Bar Wave */}
-                  <div className="mt-4 space-y-1.5">
-                    <div className="h-16 flex items-end justify-between gap-[2px]">
-                      {[
-                        28, 42, 48, 56, 64, 70, 62, 74, 82, 76, 66, 58, 68, 76, 84, 72, 60, 52,
-                        44, 56, 64, 74, 82, 88, 78, 70, 62, 54, 68, 76, 80, 72, 62, 52, 46, 58,
-                        72, 78, 84, 74, 66, 56, 48, 58, 66, 54, 46, 52,
-                      ].map((h, i) => {
-                        const color =
-                          i >= 36
-                            ? "#E6E8E7"
-                            : i >= 18 && i <= 25
-                            ? "#10B981"
-                            : i === 3 || i === 11 || i === 17 || i === 28 || i === 35
-                            ? "#FF5A26"
-                            : "#141514";
-                        return (
-                          <div
-                            key={i}
-                            className="relative flex-1 flex flex-col items-center h-full justify-end"
-                          >
-                            {i === 23 && (
-                              <span className="text-[8px] text-[#FF5A26] leading-none mb-0.5">
-                                ▼
-                              </span>
-                            )}
+                    {/* Live Fuel vs Fleet Maint Progress Bar */}
+                    {(() => {
+                      const combined = Math.max(1, scaledPetrolExpense + scaledMaintAccident);
+                      const fuelPct = Math.round((scaledPetrolExpense / combined) * 100);
+                      const maintPct = Math.max(0, 100 - fuelPct);
+                      return (
+                        <div className="mt-2.5 space-y-1">
+                          <div className="w-full h-2 rounded-full bg-[#F4F5F4] flex overflow-hidden gap-0.5">
                             <div
-                              className="w-[2px] rounded-full"
-                              style={{ height: `${h}%`, backgroundColor: color }}
+                              className="bg-[#141514] h-full transition-all"
+                              style={{ width: `${fuelPct}%` }}
+                            />
+                            <div
+                              className="bg-[#FF5A26] h-full transition-all"
+                              style={{ width: `${maintPct}%` }}
                             />
                           </div>
-                        );
-                      })}
-                    </div>
-                    <div className="flex justify-between text-[9px] text-[#8A8E8C] tabular-nums">
-                      {dashTimeline.axis.map((lbl) => (
-                        <span key={lbl}>{lbl}</span>
-                      ))}
-                    </div>
+                          <div className="flex justify-between text-[10px] text-[#8A8E8C] tabular-nums">
+                            <span>● Fuel {fuelPct}%</span>
+                            <span>● Fleet Maint {maintPct}%</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  {/* Per-Log Live Fuel Progress */}
+                  <div className="mt-3 pt-2.5 border-t border-[#E6E8E7] space-y-1.5">
+                    {petrolLogs.slice(0, 3).map((p) => (
+                      <div key={p.id} className="flex items-center justify-between text-[10px] gap-2">
+                        <span className="font-medium text-[#141514] truncate">
+                          {p.loggedBy} · {p.liters}L{" "}
+                          <span className="text-[#8A8E8C]">({p.date})</span>
+                        </span>
+                        <span className="font-semibold text-[#141514] tabular-nums shrink-0">
+                          {formatINR(p.totalCost)}
+                        </span>
+                      </div>
+                    ))}
                     <div className="flex justify-between text-[10px] pt-1 border-t border-[#E6E8E7]">
                       <span className="text-[#8A8E8C]">
                         Active Fleet: {activeBusesCount} Coaches
                       </span>
-                      <span className="font-semibold text-[#FF5A26]">Manage Vehicles →</span>
+                      <span className="font-semibold text-[#FF5A26]">Fuel Logs →</span>
                     </div>
                   </div>
                 </div>
@@ -441,133 +480,162 @@ export default function DashboardShell() {
                   </div>
                 </div>
 
-                {/* Widget 3: Bookings, Cancellations & Refunds */}
+                {/* Widget 3: Live Ticket Booking Progress & Empty Seats */}
                 <div
                   onClick={() => setActiveSection("bookings")}
                   className="xl:col-span-3 bg-[#FFFFFF] rounded-2xl border border-[#E6E8E7] hover:border-[#141514]/30 p-5 flex flex-col justify-between cursor-pointer transition shadow-xs"
                 >
                   <div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <div>
                         <h3 className="text-sm font-semibold text-[#141514]">
-                          Bookings · {dashPeriod}
+                          Live booking progress
                         </h3>
                         <p className="text-[10px] uppercase tracking-wider text-[#8A8E8C]">
-                          Travels · {bookings.length} Coaches
+                          {bookings.length} Coaches · {totalSeats} Total Seats
                         </p>
+                        {liveDateTime && (
+                          <p className="text-[10px] text-[#8A8E8C] tabular-nums mt-0.5">
+                            {liveDateTime}
+                          </p>
+                        )}
                       </div>
-                      <span className="text-[10px] font-semibold text-[#10B981] bg-emerald-50 px-2 py-0.5 rounded-full">
-                        {avgOcc}% Occ.
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#10B981] bg-emerald-50 px-2 py-0.5 rounded-full tabular-nums">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
+                        {avgOcc}% Live
                       </span>
                     </div>
-                    <p className="text-3xl font-light text-[#141514] mt-3 tabular-nums">
-                      {Math.round(totalBookedSeats * dashTimeline.multiplier).toLocaleString("en-IN")}
-                    </p>
+
+                    <div className="mt-2.5 flex items-baseline justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-[#8A8E8C]">
+                          Booked
+                        </p>
+                        <p className="text-2xl font-light text-[#141514] tabular-nums">
+                          {totalBookedSeats}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[10px] uppercase tracking-wider text-[#8A8E8C]">
+                          Empty Seats Live
+                        </p>
+                        <p className="text-2xl font-semibold text-[#10B981] tabular-nums">
+                          {Math.max(0, totalSeats - totalBookedSeats)}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Dynamic Live Progress Bar */}
+                    <div className="mt-2.5 w-full h-2 rounded-full bg-[#F4F5F4] flex overflow-hidden gap-0.5">
+                      <div
+                        className="bg-[#141514] h-full transition-all"
+                        style={{ width: `${avgOcc}%` }}
+                      />
+                      <div
+                        className="bg-[#10B981]/40 h-full transition-all"
+                        style={{ width: `${Math.max(0, 100 - avgOcc)}%` }}
+                      />
+                    </div>
                   </div>
 
-                  {/* Segmented Horizontal Bar */}
-                  <div className="mt-4 space-y-2.5">
-                    <div className="w-full h-2 rounded-full bg-[#F4F5F4] flex overflow-hidden gap-0.5">
-                      <div className="bg-[#141514] h-full" style={{ width: "86%" }} />
-                      <div className="bg-[#FF5A26] h-full" style={{ width: "9%" }} />
-                      <div className="bg-[#D1D5DB] h-full" style={{ width: "5%" }} />
-                    </div>
-                    <div className="space-y-1 text-[11px]">
-                      <div className="flex justify-between">
-                        <span className="text-[#8A8E8C]">● Booked seats</span>
-                        <strong className="tabular-nums">{totalBookedSeats}</strong>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-[#8A8E8C]">● Cancelled / Refunds</span>
-                        <strong className="text-[#FF5A26] tabular-nums">
-                          {cancelledTickets.length} / {pendingRefunds} Pending
-                        </strong>
-                      </div>
-                    </div>
+                  {/* Per-Coach Live Seat Progress */}
+                  <div className="mt-3 pt-2.5 border-t border-[#E6E8E7] space-y-1.5">
+                    {bookings.slice(0, 3).map((b) => {
+                      const pct = Math.round((b.bookedSeats / Math.max(1, b.totalSeats)) * 100);
+                      const empty = Math.max(0, b.totalSeats - b.bookedSeats);
+                      return (
+                        <div key={b.busNumber} className="space-y-0.5 text-[10px]">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-[#141514] truncate">
+                              {b.route}
+                            </span>
+                            <span className="tabular-nums text-[#6B706E] shrink-0">
+                              <strong className="text-[#141514]">{b.bookedSeats}</strong>/{b.totalSeats} ·{" "}
+                              <strong className="text-[#10B981]">{empty} empty</strong>
+                            </span>
+                          </div>
+                          <div className="w-full h-1 rounded-full bg-[#F4F5F4] overflow-hidden">
+                            <div
+                              className="h-full bg-[#10B981] rounded-full"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Widget 4: Financials & Staff Card (Energy Consumption Wave Design) */}
-                <div
-                  onClick={() => setActiveSection("staff")}
-                  className="xl:col-span-3 bg-[#FFFFFF] text-[#141514] rounded-2xl border border-[#E6E8E7] hover:border-[#141514]/30 p-5 flex flex-col justify-between cursor-pointer transition shadow-xs"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-semibold text-[#141514]">
-                          Financials &amp; staff
-                        </h3>
-                        <p className="text-[10px] uppercase tracking-wider text-[#8A8E8C]">
-                          {dashPeriod} · {staff.length} Staff
-                        </p>
-                      </div>
-                      <span className="w-7 h-7 rounded-lg bg-[#F4F5F4] text-[#8A8E8C] flex items-center justify-center text-xs font-bold">
-                        ⤢
-                      </span>
+                {/* Widget 4: Today's Activities & Necessary Actions */}
+                <div className="xl:col-span-3 bg-[#FFFFFF] text-[#141514] rounded-2xl border border-[#E6E8E7] p-5 flex flex-col justify-between shadow-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-[#141514]">
+                        Today&apos;s activities
+                      </h3>
+                      <p className="text-[10px] uppercase tracking-wider text-[#8A8E8C]">
+                        Necessary actions · Today
+                      </p>
                     </div>
-
-                    <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-2xl font-light text-[#141514] tabular-nums">
-                          {formatINR(Math.round(totalRevenue * dashTimeline.multiplier))}
-                        </span>
-                        <span className="text-[11px] text-[#8A8E8C]">Rev.</span>
-                      </div>
-                      <div className="flex items-center gap-2.5 text-[10px] font-medium text-[#8A8E8C]">
-                        <span className="inline-flex items-center gap-1">
-                          <span className="w-2 h-[2px] bg-[#141514]" /> Rev
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <span className="w-2 h-[2px] bg-[#FF5A26]" /> Pay
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <span className="w-2 h-[2px] bg-[#10B981]" /> Net
-                        </span>
-                      </div>
-                    </div>
+                    <span className="text-[10px] font-semibold text-[#FF5A26] bg-orange-50 px-2 py-0.5 rounded-full tabular-nums">
+                      {todaysActionCount} Pending
+                    </span>
                   </div>
 
-                  {/* Dense Multi-Color Thin Bar Wave */}
-                  <div className="mt-4 space-y-1.5">
-                    <div className="h-16 flex items-end justify-between gap-[2px]">
-                      {[
-                        32, 46, 52, 48, 58, 72, 68, 82, 76, 86, 68, 64, 70, 58, 46, 36, 48, 54,
-                        60, 68, 76, 72, 80, 68, 84, 78, 74, 72, 74, 62, 42, 34, 40, 48, 66, 72,
-                        78, 84, 76, 72, 68, 74, 62, 54, 48, 42, 52, 60,
-                      ].map((h, i) => {
-                        const color =
-                          i >= 36
-                            ? "#E6E8E7"
-                            : i >= 20 && i <= 26
-                            ? "#10B981"
-                            : i === 2 || i === 10 || i === 18 || i === 29 || i === 35
-                            ? "#FF5A26"
-                            : "#141514";
-                        return (
-                          <div key={i} className="relative flex-1 flex flex-col items-center h-full justify-end">
-                            {i === 35 && (
-                              <span className="text-[8px] text-[#FF5A26] leading-none mb-0.5">
-                                ▼
-                              </span>
-                            )}
-                            <div
-                              className="w-[2px] rounded-full"
-                              style={{ height: `${h}%`, backgroundColor: color }}
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <div className="flex justify-between text-[9px] text-[#8A8E8C] tabular-nums">
-                      {dashTimeline.axis.map((lbl) => (
-                        <span key={lbl}>{lbl}</span>
-                      ))}
-                    </div>
-                    <div className="flex justify-between text-[10px] pt-1 border-t border-[#E6E8E7]">
-                      <span className="text-[#8A8E8C]">Payroll: {formatINR(totalPayroll)}</span>
-                      <span className="font-semibold text-[#FF5A26]">Manage Staff →</span>
-                    </div>
+                  <div className="mt-3 space-y-1.5">
+                    {[
+                      {
+                        label: "Staff ID Approvals",
+                        count: pendingApprovals,
+                        target: "staff" as SectionKey,
+                      },
+                      {
+                        label: "Ticket Refunds Due",
+                        count: pendingRefunds,
+                        target: "travels" as SectionKey,
+                      },
+                      {
+                        label: "Maint. & Repairs Open",
+                        count: openMaintCount + openRepairsCount,
+                        target: "vehicles" as SectionKey,
+                      },
+                      {
+                        label: "Staff Salaries Pending",
+                        count: pendingSalaryCount,
+                        target: "staff" as SectionKey,
+                      },
+                      {
+                        label: "KYC Docs Pending",
+                        count: missingDocsCount,
+                        target: "staff" as SectionKey,
+                      },
+                      {
+                        label: "Waiting List Seats",
+                        count: waitingBookingsCount,
+                        target: "bookings" as SectionKey,
+                      },
+                    ].map((act) => (
+                      <button
+                        key={act.label}
+                        type="button"
+                        onClick={() => setActiveSection(act.target)}
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#F4F5F4]/70 hover:bg-[#141514] hover:text-[#FFFFFF] text-[11px] transition cursor-pointer group"
+                      >
+                        <span className="font-medium truncate">{act.label}</span>
+                        <span className="inline-flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums ${
+                              act.count > 0
+                                ? "bg-[#FF5A26]/15 text-[#FF5A26] group-hover:bg-[#FF5A26] group-hover:text-[#FFFFFF]"
+                                : "bg-emerald-50 text-[#10B981]"
+                            }`}
+                          >
+                            {act.count > 0 ? act.count : "Done"}
+                          </span>
+                          <span className="text-[#8A8E8C] group-hover:text-[#FFFFFF]">→</span>
+                        </span>
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>
